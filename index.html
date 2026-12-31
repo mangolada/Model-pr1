@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character model tester</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5fb;--card:#fff;--ink:#1d2240;--mute:#626884;--me:#3f4bc4;--line:#d5d9ea}
+@media (prefers-color-scheme:dark){:root{--bg:#141729;--card:#20243c;--ink:#eceefa;--mute:#a3a9c6;--me:#5a66de;--line:#363b5a}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{font-size:1.4rem;margin:0 0 8px}
+select,textarea,button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;margin-bottom:8px}
+button{background:var(--me);color:#fff;border:0}
+button:disabled{opacity:.45}
+#status{color:var(--mute);font-size:.9rem;min-height:1.5em}
+#log div{white-space:pre-wrap;background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 40px 8px 0}
+#log div.user{background:var(--me);color:#fff;margin:8px 0 8px 40px}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.row button{width:auto}
+</style>
+</head>
+<body>
+<h1>Character model tester</h1>
+<select id="model" aria-label="Model">
+  <option value="SmolLM2-360M-Instruct">SmolLM2 360M (smallest)</option>
+  <option value="Qwen3-0.6B" selected>Qwen3 0.6B (small)</option>
+  <option value="Llama-3.2-1B-Instruct">Llama 3.2 1B (medium)</option>
+  <option value="Qwen3-1.7B">Qwen3 1.7B (larger)</option>
+  <option value="gemma-2-2b-it">Gemma 2 2B (larger)</option>
+  <option value="Llama-3.2-3B-Instruct">Llama 3.2 3B (strong devices)</option>
+</select>
+<button id="load">Download and load model</button>
+<div id="status">Use Wi-Fi: models are large downloads.</div>
+<textarea id="persona" rows="3" aria-label="Character description">You are Mira, a cheerful lighthouse keeper. Stay in character and reply in two or three sentences.</textarea>
+<div id="log"></div>
+<div class="row">
+  <input id="msg" placeholder="Say something" aria-label="Message">
+  <button id="send" disabled>Send</button>
+</div>
+<button id="clear">Clear chat</button>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+let engine, history = [], busy = false;
+
+function bubble(role, text) {
+  const d = document.createElement('div');
+  d.className = role;
+  d.textContent = text;
+  $('log').append(d);
+  return d;
+}
+
+function lock(on) {
+  busy = on;
+  $('load').disabled = $('model').disabled = $('clear').disabled = on;
+  $('send').disabled = on || !engine;
+}
+
+$('load').onclick = async () => {
+  if (!navigator.gpu) {
+    $('status').textContent = 'This browser lacks WebGPU. Update it or try another browser or device.';
+    return;
+  }
+  lock(true);
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) throw new Error('No compatible graphics chip found');
+    const kind = adapter.features.has('shader-f16') ? 'q4f16_1' : 'q4f32_1';
+    const { CreateMLCEngine } = await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
+    if (engine) await engine.unload();
+    engine = null;
+    engine = await CreateMLCEngine(`${$('model').value}-${kind}-MLC`, {
+      initProgressCallback: p => $('status').textContent = p.text
+    });
+    $('status').textContent = 'Ready: ' + $('model').selectedOptions[0].text;
+  } catch (e) {
+    engine = null;
+    $('status').textContent = 'Could not load. Try a smaller model. (' + e.message + ')';
+  }
+  lock(false);
+};
+
+async function send() {
+  const text = $('msg').value.trim();
+  if (!text || !engine || busy) return;
+  $('msg').value = '';
+  lock(true);
+  bubble('user', text);
+  const out = bubble('bot', '…');
+  history.push({ role: 'user', content: text });
+  try {
+    const start = performance.now();
+    let reply = '', tokens = 0;
+    const stream = await engine.chat.completions.create({
+      messages: [{ role: 'system', content: $('persona').value }, ...history.slice(-8)],
+      stream: true,
+      max_tokens: 250,
+      ...($('model').value.startsWith('Qwen3') && { extra_body: { enable_thinking: false } })
+    });
+    for await (const part of stream) {
+      const piece = part.choices[0]?.delta?.content || '';
+      if (piece) tokens++;
+      reply += piece;
+      out.textContent = reply.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    }
+    history.push({ role: 'assistant', content: out.textContent });
+    const secs = (performance.now() - start) / 1000;
+    $('status').textContent = `About ${(tokens / secs).toFixed(1)} tokens per second`;
+  } catch (e) {
+    history.pop();
+    out.textContent = 'Reply failed. Reload the model and try again.';
+  }
+  lock(false);
+}
+
+$('send').onclick = send;
+$('msg').onkeydown = e => { if (e.key === 'Enter') send(); };
+$('clear').onclick = () => { history = []; $('log').textContent = ''; };
+</script>
+</body>
+</html>
