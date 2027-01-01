@@ -2,123 +2,378 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Character model tester</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nightlight: AI companions on your own device</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f5fb;--card:#fff;--ink:#1d2240;--mute:#626884;--me:#3f4bc4;--line:#d5d9ea}
-@media (prefers-color-scheme:dark){:root{--bg:#141729;--card:#20243c;--ink:#eceefa;--mute:#a3a9c6;--me:#5a66de;--line:#363b5a}}
+:root{color-scheme:light;--bg:#eeeefa;--panel:#fff;--ink:#211d3d;--dim:#625e80;--line:#d9d7ec;--me:#4a3fd0;--meink:#fff;--glow:#ffd66b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#171430;--panel:#221e42;--ink:#eeecff;--dim:#aaa5cf;--line:#38336a;--me:#8578ff;--meink:#120f28}}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:640px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-h1{font-size:1.4rem;margin:0 0 8px}
-select,textarea,button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;margin-bottom:8px}
-button{background:var(--me);color:#fff;border:0}
-button:disabled{opacity:.45}
-#status{color:var(--mute);font-size:.9rem;min-height:1.5em}
-#log div{white-space:pre-wrap;background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 40px 8px 0}
-#log div.user{background:var(--me);color:#fff;margin:8px 0 8px 40px}
-.row{display:flex;gap:8px}
-.row input{flex:1}
-.row button{width:auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;height:100dvh;display:grid;grid-template-columns:250px minmax(0,1fr) var(--side,300px)}
+aside,main{min-height:0;overflow-y:auto;padding:16px}
+aside{background:var(--panel)}
+main{display:flex;flex-direction:column;padding:0}
+h1{font-size:22px;margin:0 0 4px}h1::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--glow);box-shadow:0 0 14px 3px var(--glow);margin-right:12px}
+h2{font-size:15px;margin:20px 0 8px}
+p{margin:6px 0;color:var(--dim);font-size:13px}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+.go{background:var(--me);color:var(--meink);border-color:var(--me)}
+label{display:block;font-size:13px;margin:10px 0}
+input,textarea,select{display:block;width:100%;margin-top:4px}textarea{resize:vertical}
+progress{width:100%}
+#chars button{display:block;width:100%;text-align:left;margin:4px 0}
+#chars [aria-current]{border-color:var(--me);box-shadow:inset 4px 0 var(--me)}
+#log{flex:1;min-width:0;overflow-y:auto;padding:20px max(16px,calc(50% - 340px))}
+.m{white-space:pre-wrap;max-width:85%;width:fit-content;margin:10px 0;padding:10px 14px;border-radius:16px;background:var(--panel)}
+.m.user{margin-left:auto;background:var(--me);color:var(--meink)}
+.m em{opacity:.7}
+#stage{flex:1;min-height:0;display:flex}
+#art{width:38%;height:100%;min-height:0;object-fit:contain;object-position:left center;flex:none}#art[hidden]{display:none}
+#stage:has(#art:not([hidden])) #log{padding-left:16px;padding-right:16px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:320px}dialog::backdrop{background:#0008}
+#grip{position:sticky;bottom:0;width:18px;height:18px;margin-left:-12px;cursor:ew-resize;touch-action:none;background:repeating-linear-gradient(-45deg,var(--dim) 0 1px,transparent 1px 4px);clip-path:polygon(0 0,0 100%,100% 100%)}
+@media(max-width:850px){#grip{display:none}}
+#bar{background:var(--bg);display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}#bar textarea{margin:0;flex:1}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:850px){body{display:block;height:auto}main{height:90dvh}}
 </style>
 </head>
 <body>
-<h1>Character model tester</h1>
-<select id="model" aria-label="Model">
-  <option value="SmolLM2-360M-Instruct">SmolLM2 360M (smallest)</option>
-  <option value="Qwen3-0.6B" selected>Qwen3 0.6B (small)</option>
-  <option value="Llama-3.2-1B-Instruct">Llama 3.2 1B (medium)</option>
-  <option value="Qwen3-1.7B">Qwen3 1.7B (larger)</option>
-  <option value="gemma-2-2b-it">Gemma 2 2B (larger)</option>
-  <option value="Llama-3.2-3B-Instruct">Llama 3.2 3B (strong devices)</option>
-</select>
-<button id="load">Download and load model</button>
-<div id="status">Use Wi-Fi: models are large downloads.</div>
-<textarea id="persona" rows="3" aria-label="Character description">You are Mira, a cheerful lighthouse keeper. Stay in character and reply in two or three sentences.</textarea>
-<div id="log"></div>
-<div class="row">
-  <input id="msg" placeholder="Say something" aria-label="Message">
-  <button id="send" disabled>Send</button>
-</div>
-<button id="clear">Clear chat</button>
-
+<aside>
+  <h1>Nightlight</h1>
+  <p>Your chats stay on your device.</p>
+  <h2>1. Get a model</h2>
+  <select id="model" aria-label="Model"></select>
+  <p id="info"></p>
+  <div class="row"><button class="go" id="load" disabled>Download and start</button><button id="del" disabled>Delete</button></div>
+  <progress id="prog" max="1" value="0" hidden></progress>
+  <p id="status" role="status">Loading the model list…</p>
+  <label id="filebox" hidden>Model files (.gguf), one or more<input id="file" type="file" accept=".gguf" multiple></label>
+  <h2>2. Pick a companion</h2>
+  <div id="chars"></div>
+  <div class="row"><button id="add">Add companion</button><button id="remove">Remove</button></div>
+</aside>
+<main>
+  <div id="stage"><img id="art" alt="" hidden><div id="log" aria-live="polite"></div></div>
+  <div id="bar">
+    <textarea id="text" rows="2" placeholder="Say something, or *describe an action*" aria-label="Message"></textarea>
+    <button class="go" id="send">Send</button>
+  </div>
+</main>
+<aside>
+  <h2 style="margin-top:0">Role-play settings</h2>
+  <label>Main character name<input id="name"></label>
+  <label>Character<textarea id="personality" rows="4" placeholder="Personality, looks, history, how they talk"></textarea></label>
+  <div id="cast"></div>
+  <button id="addcast">Add character</button>
+  <label>About the world<textarea id="scenario" rows="4" placeholder="Setting, rules, what is going on"></textarea></label>
+  <label>Opening line<textarea id="greeting" rows="3"></textarea></label>
+  <label>Call me<input id="you" placeholder="Name or nickname"></label>
+  <label>About me<textarea id="about" rows="2"></textarea></label>
+  <label>Reply length<select id="length"><option value="150">Short</option><option value="300">Medium</option><option value="600">Long</option></select></label>
+  <label>Creativity<input id="temp" type="range" min="0.2" max="1.3" step="0.1"></label>
+  <p>Changes save automatically and apply to the next reply.</p>
+  <div class="row"><button id="regen">Redo last reply</button><button id="undo">Remove last message</button><button id="reset">Restart chat</button></div>
+  <h2>Chat background</h2>
+  <label>Picture for this companion<input id="bg" type="file" accept="image/*"></label>
+  <button id="nobg">Remove background</button>
+  <p id="bgmsg" role="status"></p>
+  <div id="grip" role="separator" aria-orientation="vertical" aria-label="Drag to change panel width" tabindex="0" title="Drag to change panel width"></div>
+</aside>
+<dialog id="ask"><form method="dialog"><p id="askmsg"></p><div class="row"><button value="no" autofocus>Cancel</button><button class="go" id="yes" value="yes"></button></div></form></dialog>
 <script type="module">
 const $ = id => document.getElementById(id);
-let engine, history = [], busy = false;
+const MODELS = [
+  ['Llama-3.2-1B-Instruct-q4f16_1-MLC','Light: Llama 3.2 1B','Fast, for most laptops.'],
+  ['Llama-3.2-3B-Instruct-q4f16_1-MLC','Medium: Llama 3.2 3B','A balance of speed and quality.'],
+  ['Llama-3.1-8B-Instruct-q4f16_1-MLC','Heavy: Llama 3.1 8B','Strong all-round conversation.'],
+  ['gemma-2-9b-it-q4f16_1-MLC','Storytelling: Gemma 2 9B','Rich, descriptive writing.'],
+  ['Hermes-3-Llama-3.1-8B-q4f16_1-MLC','Role-play: Hermes 3 8B','Tuned to follow characters and stay in role.']
+];
+// Removed from the list. Shown only if already downloaded, so they can be deleted.
+const OLD = ['Qwen2.5-0.5B-Instruct-q4f32_1-MLC','Qwen2.5-1.5B-Instruct-q4f16_1-MLC','gemma-2-2b-it-q4f16_1-MLC','Mistral-7B-Instruct-v0.3-q4f16_1-MLC','Qwen2.5-7B-Instruct-q4f16_1-MLC','Qwen3-8B-q4f16_1-MLC'];
+const make = (name, personality, scenario, greeting) => ({name, personality, scenario, greeting, you:'', about:'', length:'300', temp:0.8, chat:[]});
+let data = {current:0, chars:[
+  make('Mina','Cheerful, teasing, curious. A barista who sketches customers.','A quiet café just before closing on a rainy evening.','*looks up from her sketchbook* Oh! You made it before closing. The usual?'),
+  make('Rowan','Calm, dry-witted, loyal. A ranger who knows every trail.','You are both sheltering in a mountain cabin during a snowstorm.','*feeds another log into the stove* Storm won’t let up till morning. Tea?')
+]};
+try { data = JSON.parse(localStorage.getItem('nightlight')) || data; } catch {}
+const save = () => { try { localStorage.setItem('nightlight', JSON.stringify(data)); } catch {} };
+const cur = () => data.chars[data.current];
+const fields = ['name','personality','scenario','greeting','you','about','length','temp'];
+let webllm, engine, busy = false;
+const ask = (message, action) => new Promise(done => {
+  const d = $('ask'); $('askmsg').textContent = message; $('yes').textContent = action;
+  d.returnValue = ''; d.onclose = () => done(d.returnValue === 'yes'); d.showModal();
+});
 
-function bubble(role, text) {
+function bubble(role, content) {
   const d = document.createElement('div');
-  d.className = role;
-  d.textContent = text;
+  d.className = 'm ' + role;
+  paint(d, content);
   $('log').append(d);
   return d;
 }
-
-function lock(on) {
-  busy = on;
-  $('load').disabled = $('model').disabled = $('clear').disabled = on;
-  $('send').disabled = on || !engine;
+function paint(d, t) {
+  d.replaceChildren(...t.split(/(\*[^*]+\*)/).map(s => {
+    if (!/^\*[^*]+\*$/.test(s)) return s;
+    const e = document.createElement('em'); e.textContent = s.slice(1,-1); return e;
+  }));
 }
-
-$('load').onclick = async () => {
-  if (!navigator.gpu) {
-    $('status').textContent = 'This browser lacks WebGPU. Update it or try another browser or device.';
-    return;
-  }
-  lock(true);
+function list() {
+  $('remove').disabled = data.chars.length < 2;
+  $('chars').replaceChildren(...data.chars.map((c,i) => {
+    const b = document.createElement('button');
+    b.textContent = c.name || 'Unnamed';
+    if (i === data.current) b.setAttribute('aria-current','true');
+    b.onclick = () => { if (busy) return; data.current = i; save(); show(); };
+    return b;
+  }));
+}
+function chat() {
+  $('log').replaceChildren();
+  bubble('assistant', cur().greeting);
+  cur().chat.forEach(m => bubble(m.role, m.content));
+  $('log').scrollTop = $('log').scrollHeight;
+}
+const boxes = ['personality','scenario','greeting','about'].map($);
+const fit = t => { if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 2 + 'px'; };
+function show() { fields.forEach(f => $(f).value = cur()[f]); list(); chat(); backdrop(); cast(); boxes.forEach(t => { t.style.height = ''; fit(t); }); }
+function widen(w) {
+  data.width = Math.max(300, Math.min(w, 700, innerWidth - 570));
+  document.body.style.setProperty('--side', data.width + 'px'); document.querySelectorAll('aside textarea').forEach(fit);
+}
+$('grip').onpointerdown = e => { e.preventDefault(); $('grip').setPointerCapture(e.pointerId); };
+$('grip').onpointermove = e => { if ($('grip').hasPointerCapture(e.pointerId)) widen(innerWidth - e.clientX); };
+$('grip').onpointerup = save;
+$('grip').onkeydown = e => { const step = {ArrowLeft:20, ArrowRight:-20}[e.key]; if (step) { e.preventDefault(); widen(data.width + step); save(); } };
+function cast() {
+  const c = cur(); c.extra ||= [];
+  $('cast').replaceChildren(...c.extra.map((x, i) => {
+    const box = document.createElement('div');
+    box.innerHTML = '<label>Character name<input></label><label>Character<textarea rows="3"></textarea></label><button>Remove character</button>';
+    const name = box.querySelector('input'), text = box.querySelector('textarea');
+    name.value = x.name; text.value = x.text;
+    name.oninput = () => { x.name = name.value; save(); };
+    text.oninput = () => { x.text = text.value; save(); fit(text); };
+    box.querySelector('button').onclick = async () => {
+      if (busy || !await ask(`Remove ${x.name || 'this character'}?`, 'Remove') || busy) return;
+      c.extra.splice(c.extra.indexOf(x), 1); save(); cast();
+    };
+    return box;
+  }));
+  $('cast').querySelectorAll('textarea').forEach(fit);
+}
+$('addcast').onclick = () => { cur().extra.push({name:'', text:''}); save(); cast(); };
+$('undo').onclick = () => { if (busy || !cur().chat.length) return; cur().chat.pop(); save(); chat(); };
+const backdrop = () => { $('art').hidden = !cur().bg; if (cur().bg) $('art').src = cur().bg; $('bg').value = ''; $('bgmsg').textContent = ''; };
+function keep(c, url) {
+  const old = c.bg; c.bg = url; backdrop();
+  try { localStorage.setItem('nightlight', JSON.stringify(data)); }
+  catch { $('bgmsg').textContent = old === url ? '' : 'Shown for now, but there is no room to save it. Remove another background first.'; }
+}
+$('bg').onchange = async () => {
+  const file = $('bg').files[0], c = cur();
+  if (!file) return;
   try {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) throw new Error('No compatible graphics chip found');
-    const kind = adapter.features.has('shader-f16') ? 'q4f16_1' : 'q4f32_1';
-    const { CreateMLCEngine } = await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
-    if (engine) await engine.unload();
-    engine = null;
-    engine = await CreateMLCEngine(`${$('model').value}-${kind}-MLC`, {
-      initProgressCallback: p => $('status').textContent = p.text
-    });
-    $('status').textContent = 'Ready: ' + $('model').selectedOptions[0].text;
-  } catch (e) {
-    engine = null;
-    $('status').textContent = 'Could not load. Try a smaller model. (' + e.message + ')';
-  }
-  lock(false);
+    const img = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const url = cv.toDataURL('image/jpeg', 0.8);
+    if (c === cur()) keep(c, url); else { c.bg = url; save(); }
+  } catch { $('bgmsg').textContent = 'That file could not be read. Try a JPG or PNG.'; }
 };
+$('nobg').onclick = () => keep(cur(), '');
+fields.forEach(f => $(f).oninput = () => {
+  cur()[f] = $(f).value; save();
+  if (boxes.includes($(f))) fit($(f));
+  if (f === 'name') list();
+  if (f === 'greeting' && !busy) chat();
+});
+$('add').onclick = () => { if (busy) return; data.chars.push(make('New companion','','','Hi there.')); data.current = data.chars.length-1; save(); show(); };
+$('remove').onclick = async () => { if (busy || data.chars.length < 2 || !await ask(`Remove ${cur().name || 'this companion'} and its chat?`, 'Remove') || busy) return; data.chars.splice(data.current,1); data.current = 0; save(); show(); };
+$('reset').onclick = async () => { if (busy || !await ask('Erase this chat?', 'Erase') || busy) return; cur().chat = []; save(); chat(); };
 
-async function send() {
-  const text = $('msg').value.trim();
-  if (!text || !engine || busy) return;
-  $('msg').value = '';
-  lock(true);
-  bubble('user', text);
-  const out = bubble('bot', '…');
-  history.push({ role: 'user', content: text });
+function prompt(c) {
+  const you = c.you || 'the user';
+  return `You are ${c.name}, role-playing with ${you}. Stay in character.
+Character: ${c.personality}${(c.extra || []).filter(x => x.name).map(x => `
+You also play ${x.name}. Character: ${x.text}`).join('')}${(c.extra || []).some(x => x.name) ? `
+Keep each character distinct and begin each character's part with their name and a colon.` : ''}
+About the world: ${c.scenario}
+Address the other person as "${you}". About them: ${c.about}
+Keep each reply under ${({150:60, 300:150, 600:300})[c.length]} words and finish your last sentence.
+Put actions between *asterisks*. Write only your own side. Never write what ${you} says, does, thinks or feels. End your reply after your part and wait for ${you} to answer.
+All characters are adults. Keep content non-explicit.
+If ${you} seems to be in real danger or mentions self-harm, step out of character, respond with care and urge them to contact emergency services or someone they trust.`;
+}
+const clean = t => t.replace(/<think>[\s\S]*?(<\/think>\s*|$)/g, '');
+// Cuts the reply where the model starts writing the user's turn.
+const ownTurn = (text, you) => {
+  const names = [you, 'User', 'You'].filter(Boolean).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return text.split(new RegExp(`\\n[ \\t]*[*\\[]*(?:${names})[*\\]]*[ \\t]*:`, 'i'))[0];
+};
+async function reply() {
+  const c = cur(); busy = true; $('send').textContent = 'Stop';
+  const d = bubble('assistant','…'); let out = '', finish = '';
   try {
-    const start = performance.now();
-    let reply = '', tokens = 0;
     const stream = await engine.chat.completions.create({
-      messages: [{ role: 'system', content: $('persona').value }, ...history.slice(-8)],
-      stream: true,
-      max_tokens: 250,
-      ...($('model').value.startsWith('Qwen3') && { extra_body: { enable_thinking: false } })
+      messages:[{role:'system',content:prompt(c)},{role:'assistant',content:c.greeting},...c.chat.slice(-16)],
+      temperature:$('model').value.includes('0.5B') ? Math.min(+c.temp,0.6) : +c.temp, frequency_penalty:0.3, stop:[`\n${c.you || 'User'}:`, '\nUser:'], ...($('model').value.startsWith('Qwen3') && {extra_body:{enable_thinking:false}}), max_tokens: isOwn() ? +c.length * 2 + 2000 : +c.length * 2, stream:true
     });
     for await (const part of stream) {
-      const piece = part.choices[0]?.delta?.content || '';
-      if (piece) tokens++;
-      reply += piece;
-      out.textContent = reply.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      finish = part.choices[0]?.finish_reason || finish;
+      out += part.choices[0]?.delta?.content || '';
+      paint(d, ownTurn(clean(out), c.you)); $('log').scrollTop = $('log').scrollHeight;
     }
-    history.push({ role: 'assistant', content: out.textContent });
-    const secs = (performance.now() - start) / 1000;
-    $('status').textContent = `About ${(tokens / secs).toFixed(1)} tokens per second`;
-  } catch (e) {
-    history.pop();
-    out.textContent = 'Reply failed. Reload the model and try again.';
-  }
-  lock(false);
+    out = ownTurn(clean(out), c.you).trim();
+    if (finish === 'length') out = out.match(/^[\s\S]*[.!?…]["”*)]*(?=\s|$)/)?.[0] || out;
+    if (out) paint(d, out);
+    else d.textContent = 'The model used up its space before answering. Press “Redo last reply”, or try a model without “thinking”.';
+    if (out) { c.chat.push({role:'assistant',content:out}); save(); }
+  } catch (e) { d.textContent = 'The reply failed: ' + e.message + ' Try “Redo last reply” or a smaller model.'; }
+  busy = false; $('send').textContent = 'Send';
 }
+$('send').onclick = () => {
+  if (busy) return engine.interruptGenerate();
+  const t = $('text').value.trim();
+  if (!t) return;
+  if (!engine) { $('status').textContent = 'Download a model first, then send your message.'; $('status').scrollIntoView(); return; }
+  cur().chat.push({role:'user',content:t}); save(); bubble('user',t); $('text').value = ''; reply();
+};
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) $('send').click(); } };
+$('regen').onclick = () => {
+  const h = cur().chat;
+  if (busy || !engine || !h.length) return;
+  if (h.at(-1).role === 'assistant') h.pop();
+  save(); chat(); reply();
+};
 
-$('send').onclick = send;
-$('msg').onkeydown = e => { if (e.key === 'Enter') send(); };
-$('clear').onclick = () => { history = []; $('log').textContent = ''; };
+async function uploadedEngine(files) {
+  const { Wllama } = await import('https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/index.min.js');
+  const llama = new Wllama({default:'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm'});
+  try { await llama.loadModel(files, {n_ctx:8192, jinja:true}); }
+  catch (e) { await llama.exit().catch(() => {}); throw e; }
+  let stop;
+  return {
+    unload: () => llama.exit(),
+    interruptGenerate: () => stop?.abort(),
+    chat: {completions: {create: async req => {
+      const [system, ...rest] = req.messages, messages = [system];
+      for (const m of [{role:'user', content:'Begin.'}, ...rest]) {
+        const last = messages.at(-1);
+        if (last.role === m.role) last.content += '\n' + m.content; else messages.push({...m});
+      }
+      stop = new AbortController();
+      const signal = stop.signal;
+      const stream = await llama.createChatCompletion({...req, messages, abortSignal:signal, chat_template_kwargs:{enable_thinking:false}});
+      return (async function* () {
+        try { yield* stream; } catch (e) { if (!signal.aborted) throw e; }
+      })();
+    }}}
+  };
+}
+const isOwn = () => $('model').value === 'local' || $('model').value.startsWith('saved:');
+const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('mymodels', {create:true});
+const addSaved = name => {
+  if (![...$('model').options].some(o => o.value === 'saved:' + name))
+    $('model').add(new Option('Mine: ' + name, 'saved:' + name), $('model').querySelector('[value=local]'));
+};
+async function savedFiles(name) {
+  const dir = await (await folder()).getDirectoryHandle(name), files = [];
+  for await (const handle of dir.values()) files.push(await handle.getFile());
+  return files.sort((a, b) => a.name.localeCompare(b.name));
+}
+// Copies files into browser storage. Parts of a split model are kept together.
+async function store(files) {
+  await navigator.storage.persist?.();
+  const groups = {};
+  for (const f of files) (groups[f.name.replace(/(-\d{5}-of-\d{5})?\.gguf$/i, '')] ||= []).push(f);
+  const root = await folder();
+  for (const [name, parts] of Object.entries(groups)) {
+    $('status').textContent = `Saving ${name}…`;
+    await root.removeEntry(name, {recursive:true}).catch(() => {});
+    try {
+      const dir = await root.getDirectoryHandle(name, {create:true});
+      for (const f of parts) await f.stream().pipeTo(await (await dir.getFileHandle(f.name, {create:true})).createWritable());
+    } catch (e) { await root.removeEntry(name, {recursive:true}).catch(() => {}); throw e; }
+    addSaved(name);
+  }
+  return Object.keys(groups);
+}
+async function check() {
+  const local = $('model').value === 'local';
+  $('filebox').hidden = !local;
+  if ($('model').value.startsWith('saved:')) {
+    $('info').textContent = 'Your own model, saved in this browser.';
+    $('load').textContent = 'Start'; $('load').disabled = false; $('del').disabled = false; return;
+  }
+  if (local) {
+    $('info').textContent = 'Add GGUF chat models from your device. They are saved in this browser, not uploaded to a server.';
+    $('load').textContent = 'Save and load'; $('load').disabled = false; $('del').disabled = true; return;
+  }
+  const m = MODELS.find(x => x[0] === $('model').value);
+  const rec = webllm.prebuiltAppConfig.model_list.find(x => x.model_id === m[0]);
+  const has = await webllm.hasModelInCache(m[0]);
+  $('info').textContent = `${m[2]} Uses about ${(rec.vram_required_MB/1024).toFixed(1)} GB of graphics memory.${has ? ' Already downloaded.' : ''}`;
+  $('load').textContent = has ? 'Start' : 'Download and start';
+  $('del').disabled = !has;
+}
+$('load').onclick = async () => {
+  if (busy) return;
+  if ($('model').value === 'local' && !$('file').files.length) { $('status').textContent = 'Choose a .gguf file first.'; return; }
+  $('load').disabled = $('model').disabled = true; $('prog').hidden = false;
+  try {
+    if (engine) { await engine.unload(); engine = null; }
+    if (isOwn()) {
+      if ($('model').value === 'local') {
+        const names = await store([...$('file').files]);
+        $('file').value = ''; $('model').value = 'saved:' + names[0]; await check();
+      }
+      $('status').textContent = 'Loading your model. Large ones take a while…';
+      engine = await uploadedEngine(await savedFiles($('model').value.slice(6)));
+      $('status').textContent = 'Ready. Say hello.';
+    } else {
+    engine = await webllm.CreateMLCEngine($('model').value, {initProgressCallback: p => { $('prog').value = p.progress; $('status').textContent = p.text; }});
+    $('status').textContent = 'Ready. Say hello.';
+    await check();
+    }
+  } catch (e) {
+    $('status').textContent = e.name === 'QuotaExceededError' ? 'Not enough storage to save that model. Delete another one or free up disk space.'
+      : isOwn() ? 'Could not load that model. It may be damaged, unsupported or too large. Try a smaller one.'
+      : 'Could not load this model: ' + e.message + ' Try a smaller one.';
+  }
+  $('load').disabled = $('model').disabled = false; $('prog').hidden = true;
+};
+$('del').onclick = async () => {
+  if (busy || !await ask('Delete this downloaded model?', 'Delete') || busy) return;
+  if (engine) { await engine.unload(); engine = null; }
+  if (isOwn()) {
+    await (await folder()).removeEntry($('model').value.slice(6), {recursive:true});
+    $('model').selectedOptions[0].remove();
+  } else await webllm.deleteModelAllInfoInCache($('model').value);
+  $('status').textContent = 'Model deleted.'; check();
+};
+
+show();
+widen(+data.width || 300);
+$('model').add(new Option('My own model (from a file)', 'local'));
+$('model').onchange = check;
+try { for await (const name of (await folder()).keys()) addSaved(name); } catch {}
+check();
+try {
+  if (!navigator.gpu) throw new Error('This browser has no WebGPU, so only “My own model” will work, slowly.');
+  webllm = await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm');
+  const known = webllm.prebuiltAppConfig.model_list.map(x => x.model_id);
+  const own = $('model').options[0];
+  for (const id of OLD)
+    if (known.includes(id) && await webllm.hasModelInCache(id)) MODELS.push([id, 'Old: ' + id.split('-q4')[0], 'No longer offered. You can delete it to free space.']);
+  MODELS.filter(m => known.includes(m[0])).forEach(m => $('model').add(new Option(m[1], m[0]), own));
+  $('model').value = own.value === 'local' ? MODELS[0][0] : own.value;
+  await check();
+  $('load').disabled = false;
+  $('status').textContent = 'The first download takes a few minutes. After that it’s saved.';
+} catch (e) { $('status').textContent = e.message; }
 </script>
 </body>
 </html>
